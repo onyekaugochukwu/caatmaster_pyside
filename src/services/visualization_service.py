@@ -6,7 +6,12 @@ import polars as pl
 from typing import Optional, List, Dict, Any, Tuple
 from pathlib import Path
 import matplotlib
-matplotlib.use('Qt5Agg')
+import os as _os
+# The PySide desktop app embeds figures in Qt widgets; headless callers
+# (the QML client, the Excel engine host) set MPLBACKEND=Agg to render PNGs
+# from worker threads.
+if not _os.environ.get("MPLBACKEND"):
+    matplotlib.use('Qt5Agg')
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
