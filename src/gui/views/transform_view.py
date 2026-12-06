@@ -97,13 +97,13 @@ class TransformView(QWidget):
         # Wrap data table in scroll area for proper horizontal scrolling
         data_scroll = QScrollArea()
         data_scroll.setWidgetResizable(True)
-        data_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        data_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         data_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        data_scroll.setStyleSheet("""
-            QScrollArea {
+        data_scroll.setStyleSheet(f"""
+            QScrollArea {{
                 border: none;
-                background-color: white;
-            }
+                background-color: {Colors.BG_PRIMARY};
+            }}
         """)
 
         self.data_table = QTableWidget()
@@ -958,11 +958,20 @@ class TransformView(QWidget):
         self.data_table.setColumnCount(display_df.width)
         self.data_table.setHorizontalHeaderLabels(display_df.columns)
 
+        from gui.components.grid_format import column_profiles, format_cell
+        numeric = [dtype.is_numeric() for dtype in display_df.dtypes]
         for row_idx in range(display_df.height):
             for col_idx, value in enumerate(display_df.row(row_idx)):
-                item = QTableWidgetItem(str(value) if value is not None else "")
+                text, align, color = format_cell(value, numeric[col_idx])
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(align)
+                if color is not None:
+                    item.setForeground(color)
                 self.data_table.setItem(row_idx, col_idx, item)
 
+        header_widget = self.data_table.horizontalHeader()
+        if hasattr(header_widget, "set_column_info"):
+            header_widget.set_column_info(column_profiles(df))
         self.data_table.resizeColumnsToContents()
 
         header = self.data_table.horizontalHeader()

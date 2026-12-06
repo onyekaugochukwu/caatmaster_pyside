@@ -116,7 +116,65 @@ class BaseModal(QDialog):
         self.dataframe = dataframe
         self.selected_column = selected_column  # Store for auto-selection from context menu
         self._setup_ui()
+        self._add_modal_header()
         self._connect_signals()
+
+    # Subclasses may set these before super().__init__ to customise the header.
+    modal_subtitle: Optional[str] = None
+    modal_icon: str = "fa5s.sliders-h"
+
+    def _add_modal_header(self):
+        """Give every operation dialog the same header: icon, title and the
+        dataset it applies to. Inserted above whatever layout the subclass
+        built, so all ~50 BaseModal dialogs get it without changes."""
+        layout = self.layout()
+        if layout is None or getattr(self, "_modal_header", None) is not None:
+            return
+        try:
+            import qtawesome as qta
+            from PySide6.QtWidgets import QFrame, QHBoxLayout
+            header = QFrame()
+            header.setObjectName("ModalHeader")
+            header.setStyleSheet(f"""
+                QFrame#ModalHeader {{
+                    background: {Colors.BG_PRIMARY};
+                    border: none;
+                    border-bottom: 1px solid {Colors.BORDER};
+                }}
+            """)
+            row = QHBoxLayout(header)
+            row.setContentsMargins(20, 14, 20, 14)
+            row.setSpacing(12)
+            icon = QLabel()
+            icon.setFixedSize(34, 34)
+            icon.setAlignment(Qt.AlignCenter)
+            icon.setPixmap(qta.icon(self.modal_icon, color=Colors.ACCENT).pixmap(18, 18))
+            icon.setStyleSheet(f"background: {Colors.ACCENT_SOFT}; border-radius: 9px;")
+            row.addWidget(icon)
+            text = QVBoxLayout()
+            text.setSpacing(1)
+            title = QLabel(self.windowTitle())
+            title.setObjectName("HeadingLabel")
+            title.setStyleSheet("font-size: 16px; font-weight: 650;")
+            text.addWidget(title)
+            subtitle = self.modal_subtitle
+            if subtitle is None and self.dataframe is not None:
+                subtitle = f"{self.dataframe.height:,} rows · {self.dataframe.width} columns"
+            if subtitle:
+                sub = QLabel(subtitle)
+                sub.setObjectName("MutedLabel")
+                sub.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-size: 12px;")
+                text.addWidget(sub)
+            row.addLayout(text, 1)
+            if hasattr(layout, "insertWidget"):
+                layout.insertWidget(0, header)
+                margins = layout.contentsMargins()
+                if margins.top() > 0 or margins.left() > 0:
+                    # Let the header run edge to edge; keep the content padded.
+                    header.setContentsMargins(-margins.left(), -margins.top(), -margins.right(), 0)
+                self._modal_header = header
+        except Exception:
+            self._modal_header = None
 
     @property
     def original_df(self):
@@ -223,6 +281,18 @@ class ColumnSelector(QWidget):
     def set_label(self, text: str):
         """Set the label text"""
         self.label.setText(text)
+
+    def prefer_numeric(self) -> bool:
+        """Select the first numeric column (for amount-based tests such as
+        Benford, where defaulting to an ID column made no sense). Returns
+        whether one was found."""
+        if self.dataframe is None:
+            return False
+        for col, dtype in self.dataframe.schema.items():
+            if dtype.is_numeric():
+                self.combo.setCurrentText(col)
+                return True
+        return False
 
     def set_current_column(self, column_name: str):
         """Set the currently selected column"""
@@ -725,7 +795,7 @@ class ElbowMethodChart(QWidget):
             max_inertia = min_inertia + 1
 
         # Draw axes
-        painter.setPen(QPen(Qt.black, 1))
+        painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
         painter.drawLine(margin, self.height() - margin,
                          self.width() - margin, self.height() - margin)  # X-axis
         painter.drawLine(margin, self.height() - margin,
@@ -741,7 +811,7 @@ class ElbowMethodChart(QWidget):
                 painter.setBrush(QBrush(QColor(0, 150, 0)))
             else:
                 painter.setBrush(QBrush(QColor(0, 100, 200)))
-            painter.setPen(QPen(Qt.black, 1))
+            painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
             painter.drawEllipse(int(x - 5), int(y - 5), 10, 10)
 
             # Draw label
@@ -757,7 +827,7 @@ class ElbowMethodChart(QWidget):
                 painter.drawLine(int(x), int(y), int(next_x), int(next_y))
 
         # Draw labels
-        painter.setPen(QPen(Qt.black, 1))
+        painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
         painter.drawText(self.width() // 2 - 20, self.height() - 10, "K (Clusters)")
 
         # Draw recommended K label
@@ -839,7 +909,7 @@ class BenfordChart(QWidget):
             x = margin + i * (bar_width * 2 + spacing)
             bar_height = (self.expected[i] / max_pct) * chart_height
             painter.setBrush(QBrush(QColor(150, 150, 150)))
-            painter.setPen(QPen(Qt.black, 1))
+            painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
             painter.drawRect(int(x), int(self.height() - margin - bar_height),
                            bar_width, int(bar_height))
 
@@ -857,7 +927,7 @@ class BenfordChart(QWidget):
                     painter.setBrush(QBrush(QColor(255, 193, 7)))  # Yellow for moderate deviation
                 else:
                     painter.setBrush(QBrush(QColor(0, 123, 255)))  # Blue for normal
-                painter.setPen(QPen(Qt.black, 1))
+                painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
                 painter.drawRect(int(x), int(self.height() - margin - bar_height),
                                bar_width, int(bar_height))
 
@@ -878,7 +948,7 @@ class BenfordChart(QWidget):
                 painter.drawText(int(x - 5), int(self.height() - margin + 15), self.digit_labels[i])
 
         # Draw Y-axis
-        painter.setPen(QPen(Qt.black, 1))
+        painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
         painter.drawLine(margin, margin, margin, self.height() - margin)  # Y-axis
         painter.drawLine(margin, self.height() - margin, self.width() - margin, self.height() - margin)  # X-axis
 
@@ -893,7 +963,7 @@ class BenfordChart(QWidget):
         legend_y = 15
         painter.setBrush(QBrush(QColor(150, 150, 150)))
         painter.drawRect(10, legend_y, 15, 15)
-        painter.setPen(QPen(Qt.black, 1))
+        painter.setPen(QPen(QColor(Colors.TEXT_PRIMARY), 1))
         painter.drawText(30, legend_y + 12, "Expected")
 
         if self.actual:

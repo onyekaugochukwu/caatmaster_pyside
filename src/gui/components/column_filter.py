@@ -9,12 +9,12 @@ header.
 from typing import List, Optional
 
 import qtawesome as qta
-from PySide6.QtCore import Qt, Signal, QRect, QPoint
+from PySide6.QtCore import Qt, Signal, QRect, QPoint, QSize
 from PySide6.QtWidgets import (
     QHeaderView, QWidget, QVBoxLayout, QHBoxLayout, QLineEdit,
     QListWidget, QListWidgetItem, QPushButton, QCheckBox, QLabel
 )
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics
 
 from gui.theme import Colors
 
@@ -33,6 +33,28 @@ class FilterableHeaderView(QHeaderView):
         super().__init__(Qt.Horizontal, parent)
         self.setSectionsClickable(True)
         self._filtered_columns = set()  # logical indices with an active filter
+        # Per-column profile drawn in the header: {"type": "1.2", "kind": "num",
+        # "valid": 0.97, "empty": 0.03, "note": "56 empty"}. See set_column_info().
+        self._info = {}
+
+    def set_column_info(self, info):
+        """info: list (by logical index) of dicts with type, kind, valid, empty, note."""
+        self._info = {i: d for i, d in enumerate(info or [])}
+        self.updateGeometry()
+        self.viewport().update()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        if self._info:
+            return QSize(hint.width(), 56)
+        return hint
+
+    def sectionSizeFromContents(self, logicalIndex):
+        size = super().sectionSizeFromContents(logicalIndex)
+        if self._info:
+            # room for the type badge and the filter icon
+            return QSize(size.width() + 34 + ICON_ZONE_WIDTH, 56)
+        return size
 
     def set_filtered_columns(self, indices):
         self._filtered_columns = set(indices)
@@ -44,11 +66,74 @@ class FilterableHeaderView(QHeaderView):
         return QRect(section_rect.right() - ICON_ZONE_WIDTH, 0, ICON_ZONE_WIDTH, section_rect.height())
 
     def paintSection(self, painter: QPainter, rect: QRect, logicalIndex: int):
-        super().paintSection(painter, rect, logicalIndex)
+        info = self._info.get(logicalIndex)
+        if info is None:
+            super().paintSection(painter, rect, logicalIndex)
+        else:
+            self._paint_profiled_section(painter, rect, logicalIndex, info)
         color = Colors.ACCENT if logicalIndex in self._filtered_columns else Colors.TEXT_TERTIARY
         icon = qta.icon("fa5s.filter", color=color)
-        icon_rect = QRect(rect.right() - ICON_ZONE_WIDTH + 4, rect.top() + (rect.height() - 12) // 2, 12, 12)
+        icon_top = rect.top() + 9 if info is not None else rect.top() + (rect.height() - 12) // 2
+        icon_rect = QRect(rect.right() - ICON_ZONE_WIDTH + 4, icon_top, 12, 12)
         icon.paint(painter, icon_rect)
+
+    _KIND_COLORS = {
+        "num": ("SUCCESS", "SUCCESS_SOFT"), "date": ("WARNING", "WARNING_SOFT"),
+        "bool": ("ACCENT", "ACCENT_SOFT"), "text": ("TEXT_SECONDARY", "BG_TERTIARY"),
+    }
+
+    def _paint_profiled_section(self, painter: QPainter, rect: QRect, logical: int, info: dict):
+        """Header cell: [type badge] name ... filter, then a data-quality bar
+        (valid / empty) and a one-line note, like Power Query's column profile."""
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.fillRect(rect, QColor(Colors.BG_SECONDARY))
+        painter.setPen(QColor(Colors.BORDER))
+        painter.drawLine(rect.topRight(), rect.bottomRight())
+        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
+
+        left = rect.left() + 8
+        top = rect.top() + 7
+        fg_key, bg_key = self._KIND_COLORS.get(info.get("kind", "text"), self._KIND_COLORS["text"])
+        badge_font = QFont(self.font())
+        badge_font.setPointSizeF(max(6.5, self.font().pointSizeF() - 2.5))
+        badge_font.setBold(True)
+        painter.setFont(badge_font)
+        badge_text = info.get("type", "")
+        bw = QFontMetrics(badge_font).horizontalAdvance(badge_text) + 8
+        badge = QRect(left, top + 1, bw, 15)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(getattr(Colors, bg_key)))
+        painter.drawRoundedRect(badge, 3, 3)
+        painter.setPen(QColor(getattr(Colors, fg_key)))
+        painter.drawText(badge, Qt.AlignCenter, badge_text)
+
+        name_font = QFont(self.font())
+        name_font.setBold(True)
+        painter.setFont(name_font)
+        painter.setPen(QColor(Colors.TEXT_PRIMARY))
+        name_rect = QRect(badge.right() + 6, top, rect.right() - ICON_ZONE_WIDTH - badge.right() - 8, 17)
+        name = self.model().headerData(logical, Qt.Horizontal, Qt.DisplayRole) if self.model() else ""
+        painter.drawText(name_rect, Qt.AlignVCenter | Qt.AlignLeft,
+                         QFontMetrics(name_font).elidedText(str(name), Qt.ElideRight, name_rect.width()))
+
+        bar = QRect(left, top + 23, rect.width() - 16, 3)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(Colors.QUALITY_EMPTY))
+        painter.drawRoundedRect(bar, 1.5, 1.5)
+        valid_w = int(bar.width() * max(0.0, min(1.0, float(info.get("valid", 1.0)))))
+        if valid_w > 0:
+            painter.setBrush(QColor(Colors.QUALITY_VALID))
+            painter.drawRoundedRect(QRect(bar.left(), bar.top(), valid_w, bar.height()), 1.5, 1.5)
+
+        note_font = QFont(self.font())
+        note_font.setPointSizeF(max(6.5, self.font().pointSizeF() - 2))
+        painter.setFont(note_font)
+        painter.setPen(QColor(Colors.WARNING if info.get("empty", 0) > 0 else Colors.TEXT_TERTIARY))
+        note_rect = QRect(left, bar.bottom() + 4, rect.width() - 16, 14)
+        painter.drawText(note_rect, Qt.AlignLeft | Qt.AlignVCenter,
+                         QFontMetrics(note_font).elidedText(info.get("note", ""), Qt.ElideRight, note_rect.width()))
+        painter.restore()
 
     def mousePressEvent(self, event):
         logical_index = self.logicalIndexAt(event.pos())

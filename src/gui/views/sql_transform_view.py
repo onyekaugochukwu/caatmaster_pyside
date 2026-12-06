@@ -86,19 +86,28 @@ class SQLSyntaxHighlighter(QSyntaxHighlighter):
 
         # Define formats - Light mode colors
         self.keyword_format = QTextCharFormat()
-        self.keyword_format.setForeground(QColor("#2563eb"))  # Blue
+        self.keyword_format.setForeground(QColor(Colors.CODE_KEYWORD))
         self.keyword_format.setFontWeight(QFont.Bold)
 
         self.function_format = QTextCharFormat()
-        self.function_format.setForeground(QColor("#9333ea"))  # Purple
+        self.function_format.setForeground(QColor(Colors.CODE_FUNCTION))
 
         self.string_format = QTextCharFormat()
-        self.string_format.setForeground(QColor("#dc2626"))  # Red
+        self.string_format.setForeground(QColor(Colors.CODE_STRING))
         self.string_format.setFontItalic(True)
 
         self.comment_format = QTextCharFormat()
-        self.comment_format.setForeground(QColor("#6b7280"))  # Gray
+        self.comment_format.setForeground(QColor(Colors.CODE_COMMENT))
         self.comment_format.setFontItalic(True)
+
+        self.number_format = QTextCharFormat()
+        self.number_format.setForeground(QColor(Colors.CODE_NUMBER))
+
+        # {{name}} project parameters, shown as a tinted chip
+        self.param_format = QTextCharFormat()
+        self.param_format.setForeground(QColor(Colors.CODE_PARAM))
+        self.param_format.setBackground(QColor(Colors.CODE_PARAM_BG))
+        self.param_format.setFontWeight(QFont.DemiBold)
 
         # SQL keywords
         self.keywords = [
@@ -155,6 +164,10 @@ class SQLSyntaxHighlighter(QSyntaxHighlighter):
         for match in string_pattern.finditer(text):
             self.setFormat(match.start(), match.end() - match.start(), self.string_format)
 
+        # Numbers (not inside identifiers like col_2)
+        for match in re.finditer(r'(?<![\w.])\d[\d_]*(?:\.\d+)?\b', text):
+            self.setFormat(match.start(), match.end() - match.start(), self.number_format)
+
         # Keywords
         for keyword in self.keywords:
             pattern = re.compile(r'\b' + keyword + r'\b', re.IGNORECASE)
@@ -166,6 +179,10 @@ class SQLSyntaxHighlighter(QSyntaxHighlighter):
             pattern = re.compile(r'\b' + function + r'\b', re.IGNORECASE)
             for match in pattern.finditer(text):
                 self.setFormat(match.start(), match.end() - match.start(), self.function_format)
+
+        # Parameters last, so they win over anything matched inside them
+        for match in re.finditer(r'\{\{\s*\w+\s*\}\}', text):
+            self.setFormat(match.start(), match.end() - match.start(), self.param_format)
 
 
 class CompletingTextEdit(QTextEdit):
@@ -430,16 +447,26 @@ class SQLTransformView(QWidget):
 
         # Query editor with syntax highlighting - Light mode
         self.query_editor = CompletingTextEdit()
-        self.query_editor.setFont(QFont("Consolas", 10))
-        self.query_editor.setMinimumHeight(120)
+        mono = QFont("JetBrains Mono")
+        mono.setStyleHint(QFont.Monospace)
+        mono.setPointSizeF(10.5)
+        self.query_editor.setFont(mono)
+        self.query_editor.setMinimumHeight(160)
+        self.query_editor.setTabStopDistance(4 * self.query_editor.fontMetrics().horizontalAdvance(" "))
+        self.query_editor.setPlaceholderText(
+            "SELECT *\nFROM my_dataset\nWHERE amount >= {{materiality}}\n\n"
+            "Ctrl+Enter to run · Ctrl+Space for columns · {{name}} uses a project parameter")
         self.query_editor.setStyleSheet(f"""
             QTextEdit {{
                 background-color: {Colors.BG_PRIMARY};
                 color: {Colors.TEXT_PRIMARY};
                 border: 1px solid {Colors.BORDER};
-                border-radius: 6px;
-                padding: 8px;
+                border-radius: 8px;
+                padding: 10px 12px;
+                selection-background-color: {Colors.ACCENT_SOFT};
+                selection-color: {Colors.TEXT_PRIMARY};
             }}
+            QTextEdit:focus {{ border-color: {Colors.ACCENT}; }}
         """)
 
         # Apply syntax highlighting
@@ -505,7 +532,7 @@ class SQLTransformView(QWidget):
         # Wrap results table in scroll area for proper horizontal scrolling
         results_scroll = QScrollArea()
         results_scroll.setWidgetResizable(True)
-        results_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        results_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         results_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         results_scroll.setStyleSheet(f"""
             QScrollArea {{

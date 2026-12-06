@@ -14,6 +14,17 @@ from gui.views.visualizations_view import ChartCanvas
 from gui.theme import Colors
 
 
+def _apply_icon(label, icon: str, color: str = None, size: int = 18):
+    """Icons are qtawesome names ("fa5s.table"); anything else is shown as text."""
+    if icon and icon.startswith(("fa5", "fa6", "mdi", "ph.")):
+        import qtawesome as qta
+        label.setText("")
+        label.setPixmap(qta.icon(icon, color=color or Colors.ACCENT).pixmap(size, size))
+    else:
+        label.setText(icon or "")
+
+
+
 class MetricCard(QFrame):
     """Card widget for displaying metrics"""
     def __init__(self, title, value, subtitle="", icon="", trend=None, parent=None, icon_bg=None):
@@ -30,17 +41,12 @@ class MetricCard(QFrame):
             QFrame#MetricCard {{
                 background-color: {Colors.BG_PRIMARY};
                 border-radius: 12px;
-                border: none;
+                border: 1px solid {Colors.BORDER};
             }}
         """)
 
-        # Add shadow effect
-        shadow = QGraphicsDropShadowEffect()
-        shadow.setBlurRadius(20)
-        shadow.setXOffset(0)
-        shadow.setYOffset(4)
-        shadow.setColor(QColor(0, 0, 0, 20))
-        self.setGraphicsEffect(shadow)
+        # Elevation from a 1px border rather than a drop shadow: crisper,
+        # consistent across themes, and much cheaper to paint.
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
@@ -50,16 +56,15 @@ class MetricCard(QFrame):
         header_layout = QHBoxLayout()
 
         if icon:
-            icon_label = QLabel(icon)
+            icon_label = QLabel()
+            _apply_icon(icon_label, icon, size=20)
             icon_label.setStyleSheet(f"""
                 QLabel {{
-                    font-size: 28px;
-                    padding: 8px;
                     background-color: {icon_bg};
-                    border-radius: 8px;
+                    border-radius: 10px;
                 }}
             """)
-            icon_label.setFixedSize(52, 52)
+            icon_label.setFixedSize(40, 40)
             icon_label.setAlignment(Qt.AlignCenter)
             header_layout.addWidget(icon_label)
 
@@ -154,8 +159,8 @@ class DatasetCard(QFrame):
 
         # Dataset name with icon
         name_layout = QHBoxLayout()
-        icon_label = QLabel("📊")
-        icon_label.setStyleSheet("font-size: 20px;")
+        icon_label = QLabel()
+        _apply_icon(icon_label, "fa5s.table", size=18)
         name_layout.addWidget(icon_label)
 
         name_label = QLabel(dataset_name)
@@ -226,7 +231,7 @@ class DatasetCard(QFrame):
 
 class ActivityItem(QFrame):
     """Widget for displaying recent activity"""
-    def __init__(self, action, dataset, time, user="You", icon="📁", parent=None):
+    def __init__(self, action, dataset, time, user="You", icon="fa5s.folder", parent=None):
         super().__init__(parent)
         self.setObjectName("ActivityItem")
         self.setStyleSheet(f"""
@@ -245,7 +250,8 @@ class ActivityItem(QFrame):
         # labels below) so it can be updated unambiguously later, rather
         # than re-found via findChildren() and identified by guessing at
         # its current text.
-        self.icon_label = QLabel(icon)
+        self.icon_label = QLabel()
+        _apply_icon(self.icon_label, icon, size=15)
         self.icon_label.setFixedSize(36, 36)
         self.icon_label.setAlignment(Qt.AlignCenter)
         self.icon_label.setStyleSheet(f"""
@@ -297,7 +303,7 @@ class ActivityItem(QFrame):
         self.action_label.setText(f"<b>{action}</b>")
         self.dataset_label.setText(dataset)
         self.time_label.setText(time)
-        self.icon_label.setText(icon)
+        _apply_icon(self.icon_label, icon, size=15)
 
 
 class ProgressBar(QWidget):
@@ -429,7 +435,7 @@ class DashboardView(QWidget):
                 "action": activity.get("action", "Unknown action"),
                 "dataset": activity.get("dataset", ""),
                 "time": activity.get("time", "Just now"),
-                "icon": activity.get("icon", "📁")
+                "icon": activity.get("icon", "fa5s.folder")
             })
 
         # If no activities, add a placeholder
@@ -438,7 +444,7 @@ class DashboardView(QWidget):
                 "action": "Started audit",
                 "dataset": self.current_project.name,
                 "time": "Just now",
-                "icon": "🚀"
+                "icon": "fa5s.play"
             }]
 
         # Without this, self.activities gets recalculated correctly but
@@ -588,8 +594,14 @@ class DashboardView(QWidget):
         # rendered at once if this runs twice in quick succession.
         while self.datasets_layout.count():
             item = self.datasets_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            widget = item.widget()
+            if widget is not None:
+                # Hide and detach now: deleteLater() alone leaves the old
+                # widget painted until the event loop gets to it, so stale
+                # and new cards showed on top of each other.
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
 
         if not self.datasets:
             # Empty state
@@ -631,8 +643,14 @@ class DashboardView(QWidget):
         # showEvent()'s refresh()).
         while self.progress_layout.count():
             item = self.progress_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            widget = item.widget()
+            if widget is not None:
+                # Hide and detach now: deleteLater() alone leaves the old
+                # widget painted until the event loop gets to it, so stale
+                # and new cards showed on top of each other.
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
 
         # Calculate progress based on project status
         project_status = getattr(self.current_project, 'status', 'planning')
@@ -932,10 +950,10 @@ class DashboardView(QWidget):
 
         # Create metric cards with initial values
         metrics = [
-            MetricCard("Total Datasets", "0", "Active in workspace", "📊", icon_bg=Colors.ACCENT_SOFT),
-            MetricCard("Total Records", "0", "Across all datasets", "📈", icon_bg=Colors.ACCENT_SOFT),
-            MetricCard("Data Quality", "0%", "Completion rate", "✓", icon_bg=Colors.SUCCESS_SOFT),
-            MetricCard("Last Audit", "Never", "", "📅", icon_bg=Colors.BG_TERTIARY),
+            MetricCard("Total Datasets", "0", "Active in workspace", "fa5s.table", icon_bg=Colors.ACCENT_SOFT),
+            MetricCard("Total Records", "0", "Across all datasets", "fa5s.list-ol", icon_bg=Colors.ACCENT_SOFT),
+            MetricCard("Data Quality", "0%", "Completion rate", "fa5s.check-circle", icon_bg=Colors.SUCCESS_SOFT),
+            MetricCard("Last Audit", "Never", "", "fa5s.calendar-alt", icon_bg=Colors.BG_TERTIARY),
         ]
 
         # Store references to value labels for updates
@@ -955,17 +973,9 @@ class DashboardView(QWidget):
             QFrame#DashboardCard {{
                 background-color: {Colors.BG_PRIMARY};
                 border-radius: 12px;
-                border: none;
+                border: 1px solid {Colors.BORDER};
             }}
         """)
-
-        # Add shadow
-        shadow = QGraphicsDropShadowEffect()
-        shadow.setBlurRadius(20)
-        shadow.setXOffset(0)
-        shadow.setYOffset(4)
-        shadow.setColor(QColor(0, 0, 0, 15))
-        container.setGraphicsEffect(shadow)
 
         layout = QVBoxLayout(container)
         layout.setContentsMargins(24, 24, 24, 24)
@@ -1024,7 +1034,7 @@ class DashboardView(QWidget):
             QFrame#DashboardCard {{
                 background-color: {Colors.BG_PRIMARY};
                 border-radius: 12px;
-                border: none;
+                border: 1px solid {Colors.BORDER};
             }}
         """)
         shadow = QGraphicsDropShadowEffect()
@@ -1088,17 +1098,9 @@ class DashboardView(QWidget):
             QFrame#DashboardCard {{
                 background-color: {Colors.BG_PRIMARY};
                 border-radius: 12px;
-                border: none;
+                border: 1px solid {Colors.BORDER};
             }}
         """)
-
-        # Add shadow
-        shadow = QGraphicsDropShadowEffect()
-        shadow.setBlurRadius(20)
-        shadow.setXOffset(0)
-        shadow.setYOffset(4)
-        shadow.setColor(QColor(0, 0, 0, 15))
-        container.setGraphicsEffect(shadow)
 
         layout = QVBoxLayout(container)
         layout.setContentsMargins(24, 24, 24, 24)
@@ -1123,7 +1125,7 @@ class DashboardView(QWidget):
                 "No activity yet",
                 "",
                 "",
-                icon="📋"
+                icon="fa5s.clipboard-list"
             )
             item.hide()
             layout.addWidget(item)
@@ -1142,17 +1144,9 @@ class DashboardView(QWidget):
             QFrame#DashboardCard {{
                 background-color: {Colors.BG_PRIMARY};
                 border-radius: 12px;
-                border: none;
+                border: 1px solid {Colors.BORDER};
             }}
         """)
-
-        # Add shadow
-        shadow = QGraphicsDropShadowEffect()
-        shadow.setBlurRadius(20)
-        shadow.setXOffset(0)
-        shadow.setYOffset(4)
-        shadow.setColor(QColor(0, 0, 0, 15))
-        container.setGraphicsEffect(shadow)
 
         layout = QVBoxLayout(container)
         layout.setContentsMargins(24, 24, 24, 24)
@@ -1181,7 +1175,7 @@ class DashboardView(QWidget):
 
         return container
 
-    def add_activity(self, action: str, dataset_name: str = "", icon: str = "📁"):
+    def add_activity(self, action: str, dataset_name: str = "", icon: str = "fa5s.folder"):
         """Add a new activity to the dashboard"""
         from datetime import datetime
 
@@ -1215,7 +1209,7 @@ class DashboardView(QWidget):
                     action=activity.get("action", "Unknown"),
                     dataset=activity.get("dataset", ""),
                     time=activity.get("time", ""),
-                    icon=activity.get("icon", "📁"),
+                    icon=activity.get("icon", "fa5s.folder"),
                 )
                 item.show()
 

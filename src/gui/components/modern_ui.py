@@ -809,9 +809,9 @@ class Avatar(QLabel):
 
         # Background
         self.setStyleSheet(f"""
-            background-color: var(--color-accent);
+            background-color: {Colors.ACCENT};
             border-radius: {size // 2}px;
-            color: white;
+            color: {Colors.TEXT_ON_ACCENT};
             font-weight: 600;
             font-size: {size // 3}px;
         """)

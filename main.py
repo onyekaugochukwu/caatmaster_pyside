@@ -17,7 +17,7 @@ src_path = Path(__file__).parent / "src"
 sys.path.insert(0, str(src_path))
 
 from gui.main_window import MainWindow
-from gui.theme import get_stylesheet, Colors, load_bundled_fonts
+from gui.theme import get_stylesheet, Colors, load_bundled_fonts, apply_theme, apply_palette, current_theme_name
 from core.database import init_db
 
 
@@ -51,36 +51,23 @@ def main():
     # Set application style
     app.setStyle("Fusion")
 
-    # Load the bundled Inter font before the stylesheet references it by
-    # name — must happen after QApplication exists (Qt's font database
-    # isn't available before that) and before setStyleSheet() below.
+    # Load the chosen theme's tokens into gui.theme.Colors/Radii/Typography
+    # BEFORE any widget is created: widgets read those values when they are
+    # built, so switching theme takes effect on the next launch.
+    apply_theme(current_theme_name())
+
+    # Bundled fonts (Inter, JetBrains Mono, Source Serif 4) must be loaded
+    # after QApplication exists and before the stylesheet references them.
     load_bundled_fonts()
 
-    # Apply the CaatMaster light theme — single source of truth for the
-    # whole app's styling, see src/gui/theme.py
+    # Single source of truth for the whole app's styling: src/gui/theme.py
     app.setStyleSheet(get_stylesheet())
 
-    # theme.py's QSS has a "QToolTip { background: dark; color: light }"
-    # rule, but QToolTip keeps its OWN static palette completely separate
-    # from QApplication's — confirmed directly: QToolTip.palette() stays
-    # at Qt's default (#ffffdc background, black text) even after
-    # app.setPalette() changes QApplication's palette. The QSS rule's
-    # "color" property still reaches individual tooltips (white text),
-    # but its "background-color" doesn't reliably repaint the tooltip
-    # window under Fusion, which keeps drawing QToolTip's own palette
-    # background underneath — white text on top of a near-white
-    # background. Setting BOTH palettes explicitly, to the same colors,
-    # is what actually fixes every tooltip regardless of which of the
-    # two rendering paths a given widget's tooltip takes.
-    palette = app.palette()
-    palette.setColor(QPalette.ToolTipBase, QColor(Colors.TEXT_PRIMARY))
-    palette.setColor(QPalette.ToolTipText, QColor(Colors.BG_PRIMARY))
-    app.setPalette(palette)
-
-    tooltip_palette = QToolTip.palette()
-    tooltip_palette.setColor(QPalette.ToolTipBase, QColor(Colors.TEXT_PRIMARY))
-    tooltip_palette.setColor(QPalette.ToolTipText, QColor(Colors.BG_PRIMARY))
-    QToolTip.setPalette(tooltip_palette)
+    # The palette covers what the stylesheet cannot reach (message boxes,
+    # native dialogs). It also sets QToolTip's own static palette: under
+    # Fusion, tooltips otherwise keep painting Qt's default pale-yellow
+    # background beneath the stylesheet's light text.
+    apply_palette(app)
 
     # Initialize database
     try:

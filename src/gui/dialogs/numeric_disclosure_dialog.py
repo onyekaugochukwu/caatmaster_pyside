@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QProgressBar, QFileDialog, QDoubleSpinBox, QWidget
 )
 
+from PySide6.QtGui import QColor
 from gui.theme import Colors
 from gui.components.common_modals import create_primary_button, create_secondary_button
 
@@ -276,7 +277,7 @@ class NumericDisclosureDialog(QDialog):
                 self.table.setItem(row, 6, QTableWidgetItem(""))
                 self.table.setItem(row, 7, QTableWidgetItem(""))
                 status_item = QTableWidgetItem(f"Not computable: {result.get('reason', '')}")
-                status_item.setForeground(Qt.gray)
+                status_item.setForeground(QColor(Colors.TEXT_TERTIARY))
                 self.table.setItem(row, 8, status_item)
                 continue
 

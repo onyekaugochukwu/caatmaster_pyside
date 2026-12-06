@@ -186,7 +186,9 @@ class MainWindow(QMainWindow):
         # No toolbar: with everything organized into menus, a row of icon
         # buttons duplicating a subset of them was just clutter.
         self.command_registry = CommandRegistry(self)
-        self.setMenuBar(build_menu_bar(self, self.command_registry))
+        menu_bar = build_menu_bar(self, self.command_registry)
+        self.setMenuBar(menu_bar)
+        self._add_menu_bar_search(menu_bar)
 
         # Create central widget
         central_widget = QWidget()
@@ -201,7 +203,9 @@ class MainWindow(QMainWindow):
         # Create scroll area for middle content (sidebar + content area)
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
-        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        # As needed, not always on: a permanent horizontal scrollbar under
+        # the whole window looked broken when nothing overflowed.
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         # Styling (background, scrollbars) comes from the global stylesheet
         # (src/gui/theme.py) — QScrollArea/QScrollBar rules are defined there.
@@ -216,7 +220,15 @@ class MainWindow(QMainWindow):
         middle_layout.setContentsMargins(0, 0, 0, 0)
         middle_layout.setSpacing(0)
 
-        # Create the new sidebar
+        # Navigation rail: main areas (Home, Data, Transform, SQL, ...).
+        from gui.components.nav_rail import NavRail
+        self.nav_rail = NavRail()
+        self.nav_rail.navigation_requested.connect(self.on_navigation_requested)
+        self.nav_rail.ai_toggled.connect(lambda: self.toggle_ai_panel())
+        self.nav_rail.search_requested.connect(self.show_command_palette)
+        middle_layout.addWidget(self.nav_rail)
+
+        # Sidebar: project, datasets and dataset tools.
         self.sidebar = Sidebar()
         self.sidebar.navigation_requested.connect(self.on_navigation_requested)
         self.sidebar.dataset_selected.connect(self.on_dataset_selected)
@@ -305,6 +317,44 @@ class MainWindow(QMainWindow):
         # existed but wasn't wired to anything before.
         fullscreen_shortcut = QShortcut(QKeySequence("F11"), self)
         fullscreen_shortcut.activated.connect(self.toggle_fullscreen)
+
+    def _sync_nav_rail(self, _index=None):
+        if not hasattr(self, "nav_rail"):
+            return
+        current = self.content_stack.currentWidget()
+        for name, view in self.views.items():
+            if view is current:
+                self.nav_rail.set_active(name)
+                return
+
+    def _add_menu_bar_search(self, menu_bar):
+        """A search box at the right of the menu bar that opens the command
+        palette, so every operation is findable without knowing its menu."""
+        import qtawesome as qta
+        from PySide6.QtWidgets import QPushButton
+        # Parented and kept on self: PySide otherwise garbage-collects the
+        # wrapper and Qt drops the corner widget.
+        btn = QPushButton("  Search or run a command…        Ctrl+K", menu_bar)
+        self._menu_bar_search = btn
+        btn.setObjectName("MenuBarSearch")
+        btn.setIcon(qta.icon("fa5s.search", color=Colors.TEXT_TERTIARY))
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setStyleSheet(f"""
+            QPushButton#MenuBarSearch {{
+                background-color: {Colors.BG_SECONDARY};
+                color: {Colors.TEXT_TERTIARY};
+                border: 1px solid {Colors.BORDER};
+                border-radius: 7px;
+                padding: 4px 12px;
+                margin: 3px 10px 3px 0px;
+                text-align: left;
+                font-weight: 400;
+                min-width: 300px;
+            }}
+            QPushButton#MenuBarSearch:hover {{ border-color: {Colors.BORDER_STRONG}; color: {Colors.TEXT_SECONDARY}; }}
+        """)
+        btn.clicked.connect(self.show_command_palette)
+        menu_bar.setCornerWidget(btn, Qt.TopRightCorner)
 
     def setup_backstage(self):
         """Setup the backstage view overlay"""
@@ -1377,6 +1427,10 @@ class MainWindow(QMainWindow):
 
         # Set a default view
         self.content_stack.setCurrentWidget(self.views["dashboard"])
+        # Keep the navigation rail in step with whatever puts a view on
+        # screen (dataset clicks, menu commands), not only rail clicks.
+        self.content_stack.currentChanged.connect(self._sync_nav_rail)
+        self._sync_nav_rail()
 
         # Belt-and-suspenders: keep the Applied Steps panel's visibility in
         # sync with whatever page is actually showing, no matter which of
@@ -1399,6 +1453,8 @@ class MainWindow(QMainWindow):
     @Slot(str)
     def on_navigation_requested(self, view_name):
         """Handle navigation requests from the sidebar"""
+        if hasattr(self, "nav_rail"):
+            self.nav_rail.set_active("data" if view_name == "upload" else view_name)
         if view_name in self.views:
             self.content_stack.setCurrentWidget(self.views[view_name])
             self.sidebar.set_active_button(view_name)

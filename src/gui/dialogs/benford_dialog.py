@@ -130,6 +130,8 @@ class BenfordDialog(BaseModal):
 
         self.column_selector = ColumnSelector(self.original_df)
         self.column_selector.set_label("Column to Analyze:")
+        if not getattr(self, "selected_column", None):
+            self.column_selector.prefer_numeric()
         col_layout.addWidget(self.column_selector)
 
         col_help = QLabel("Select a numeric column (transaction amounts, balances, etc.)")

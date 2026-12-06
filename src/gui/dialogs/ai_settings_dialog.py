@@ -374,14 +374,14 @@ class AISettingsDialog(QDialog):
         custom_scroll = QScrollArea()
         custom_scroll.setWidgetResizable(True)
         custom_scroll.setFrameShape(QFrame.NoFrame)
-        custom_scroll.setStyleSheet("""
-            QScrollArea {
+        custom_scroll.setStyleSheet(f"""
+            QScrollArea {{
                 border: none;
-                background-color: white;
-            }
-            QScrollBar:vertical {
+                background-color: {Colors.BG_PRIMARY};
+            }}
+            QScrollBar:vertical {{
                 width: 10px;
-            }
+            }}
         """)
 
         self.custom_provider_widget = CustomProviderWidget()

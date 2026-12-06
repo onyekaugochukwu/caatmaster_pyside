@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, Slot, QSize
 from PySide6.QtGui import QFont
 
-from gui.theme import Colors
+from gui.theme import Colors, Typography
 
 
 class ColumnGeneratorDialog(QDialog):
@@ -410,9 +410,9 @@ class ColumnGeneratorDialog(QDialog):
                 border-radius: 6px;
                 padding: 10px;
                 font-size: 12px;
-                font-family: 'Consolas', 'Monaco', monospace;
-                background-color: #201f1e;
-                color: #e1dfdd;
+                font-family: {Typography.FONT_MONO};
+                background-color: {Colors.BG_SECONDARY};
+                color: {Colors.TEXT_PRIMARY};
             }}
         """)
         code_layout.addWidget(self.code_edit)

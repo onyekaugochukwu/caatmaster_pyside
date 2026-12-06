@@ -99,7 +99,7 @@ class DuplicateDetectionDialog(BaseModal):
         self.apply_btn.setStyleSheet(f"""
             QPushButton {{
                 background-color: {Colors.ACCENT};
-                color: white;
+                color: {Colors.TEXT_ON_ACCENT};
                 padding: 8px 20px;
                 border: none;
                 border-radius: 4px;

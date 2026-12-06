@@ -295,10 +295,8 @@ class SettingsView(QWidget):
         widget = QWidget()
         layout = QFormLayout(widget)
 
-        # Theme
-        theme_combo = QComboBox()
-        theme_combo.addItems(["System Default", "Light", "Dark"])
-        layout.addRow("Theme:", theme_combo)
+        # Theme (the previous Light/Dark combo here was never wired up)
+        layout.addRow("Theme:", self._create_theme_picker())
 
         # Auto-save
         autosave_checkbox = QCheckBox("Enable auto-save")
@@ -319,6 +317,84 @@ class SettingsView(QWidget):
         layout.addRow("Max preview rows:", max_rows)
 
         return widget
+
+    def _create_theme_picker(self) -> QWidget:
+        """Theme choice with a colour preview. Themes are applied at startup
+        (widgets read the theme tokens when they are built), so applying one
+        restarts the app."""
+        from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QPushButton, QFrame
+        from gui.theme import THEMES, current_theme_name
+
+        box = QWidget()
+        col = QVBoxLayout(box)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(8)
+
+        row = QHBoxLayout()
+        self.theme_combo = QComboBox()
+        for key, theme in THEMES.items():
+            self.theme_combo.addItem(theme["label"], key)
+        current = current_theme_name()
+        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(current)))
+        row.addWidget(self.theme_combo, 1)
+        self.theme_apply_btn = QPushButton("Apply and restart")
+        self.theme_apply_btn.setObjectName("PrimaryButton")
+        self.theme_apply_btn.setEnabled(False)
+        row.addWidget(self.theme_apply_btn)
+        col.addLayout(row)
+
+        self.theme_description = QLabel()
+        self.theme_description.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
+        col.addWidget(self.theme_description)
+
+        swatches = QHBoxLayout()
+        swatches.setSpacing(6)
+        self._theme_swatches = []
+        for _ in range(5):
+            sw = QFrame()
+            sw.setFixedSize(36, 24)
+            self._theme_swatches.append(sw)
+            swatches.addWidget(sw)
+        swatches.addStretch(1)
+        col.addLayout(swatches)
+
+        def refresh(_=None):
+            key = self.theme_combo.currentData()
+            theme = THEMES[key]
+            self.theme_description.setText(theme["description"])
+            c = theme["colors"]
+            for sw, color in zip(self._theme_swatches,
+                                 (c["BG_APP"], c["BG_PRIMARY"], c["ACCENT"], c["TEXT_PRIMARY"], c["WARNING_STRONG"])):
+                sw.setStyleSheet(f"background: {color}; border: 1px solid {Colors.BORDER_STRONG}; border-radius: 5px;")
+            self.theme_apply_btn.setEnabled(key != current_theme_name())
+
+        self.theme_combo.currentIndexChanged.connect(refresh)
+        self.theme_apply_btn.clicked.connect(self._apply_theme_and_restart)
+        refresh()
+        return box
+
+    def _apply_theme_and_restart(self):
+        import sys
+        from PySide6.QtCore import QProcess
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from gui.theme import save_theme_name, THEMES
+
+        key = self.theme_combo.currentData()
+        answer = QMessageBox.question(
+            self, "Change theme",
+            f"Switch to {THEMES[key]['label']}? CaatMaster restarts to apply it. "
+            "You'll be asked to save any unsaved work first.")
+        if answer != QMessageBox.Yes:
+            return
+        save_theme_name(key)
+        window = self.window()
+        if window is not None and not window.close():
+            return  # user cancelled the save prompt; theme applies next launch
+        if getattr(sys, "frozen", False):
+            QProcess.startDetached(sys.executable, sys.argv[1:])
+        else:
+            QProcess.startDetached(sys.executable, sys.argv)
+        QApplication.quit()
 
     def create_data_tab(self) -> QWidget:
         """Create data settings tab"""

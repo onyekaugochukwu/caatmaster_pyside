@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QFrame, QSplitter, QRadioButton, QButtonGroup, QScrollArea
 )
 from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QColor
 
 from ..components.common_modals import BaseModal, PreviewTable, ColumnSelector, create_primary_button
 from ..theme import Colors
@@ -78,7 +78,7 @@ class RenameColumnsDialog(BaseModal):
             # Preview
             preview_item = QTableWidgetItem(f"{col} → {col}_renamed")
             preview_item.setFlags(Qt.ItemIsEnabled)
-            preview_item.setForeground(Qt.gray)
+            preview_item.setForeground(QColor(Colors.TEXT_TERTIARY))
             self.mapping_table.setItem(row, 2, preview_item)
 
         self.mapping_table.cellChanged.connect(self._on_new_name_changed)
@@ -166,7 +166,7 @@ class RenameColumnsDialog(BaseModal):
             if orig_item and new_item:
                 preview_item = QTableWidgetItem(f"{orig_item.text()} → {new_item.text()}")
                 preview_item.setFlags(Qt.ItemIsEnabled)
-                preview_item.setForeground(Qt.gray)
+                preview_item.setForeground(QColor(Colors.TEXT_TERTIARY))
                 self.mapping_table.setItem(row, 2, preview_item)
 
     def _apply_bulk_changes(self):

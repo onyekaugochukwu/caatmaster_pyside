@@ -84,7 +84,7 @@ class DataView(QWidget):
         # Wrap data table in scroll area for proper horizontal scrolling
         data_scroll = QScrollArea()
         data_scroll.setWidgetResizable(True)
-        data_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        data_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         data_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         data_scroll.setStyleSheet(f"""
             QScrollArea {{

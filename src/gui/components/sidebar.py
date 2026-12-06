@@ -469,7 +469,7 @@ class Sidebar(QFrame):
         # names, row-count text, section headers - all of them).
         self.setStyleSheet(f"""
             QFrame#Sidebar {{
-                background-color: {Colors.BG_SECONDARY};
+                background-color: {Colors.BG_CHROME};
                 border-right: 1px solid {Colors.BORDER};
             }}
             QListWidget {{
@@ -514,7 +514,7 @@ class Sidebar(QFrame):
         # QLabel is itself a QFrame in Qt), which is exactly what caused
         # the project card and dataset rows to show a solid gray fill
         # behind their text instead of transparent labels.
-        scroll_content.setStyleSheet(f"QWidget#SidebarScrollContent {{ background-color: {Colors.BG_SECONDARY}; }}")
+        scroll_content.setStyleSheet(f"QWidget#SidebarScrollContent {{ background-color: {Colors.BG_CHROME}; }}")
         scroll_layout = QVBoxLayout(scroll_content)
         scroll_layout.setContentsMargins(16, 8, 16, 16)
         scroll_layout.setSpacing(8)
@@ -759,6 +759,10 @@ class Sidebar(QFrame):
         self.workspace_mode_control = SegmentedControl([("data", "Data"), ("sql", "SQL Query")])
         self.workspace_mode_control.segmentClicked.connect(self.navigation_requested.emit)
         scroll_layout.addWidget(self.workspace_mode_control)
+        # The navigation rail now switches between Data and SQL; the control
+        # stays (set_active_button() still drives it) but is not shown.
+        mode_label.setVisible(False)
+        self.workspace_mode_control.setVisible(False)
 
         # ---------------------------------------------------------------
         # Actions - grouped into labeled, color-coded clusters instead of
@@ -766,16 +770,13 @@ class Sidebar(QFrame):
         # all landed in a single undifferentiated "Actions" section).
         # ---------------------------------------------------------------
         def _group_label(text):
-            lbl = QLabel(text.upper())
+            lbl = QLabel(text)
             lbl.setStyleSheet(f"""
                 QLabel {{
-                    color: {Colors.TEXT_PRIMARY};
-                    font-size: 10px;
-                    font-weight: 700;
-                    letter-spacing: 0.5px;
-                    padding: 14px 0px 6px 0px;
-                    border-bottom: 1px solid {Colors.BORDER};
-                    margin-bottom: 2px;
+                    color: {Colors.TEXT_TERTIARY};
+                    font-size: 11px;
+                    font-weight: 600;
+                    padding: 14px 4px 4px 4px;
                 }}
             """)
             return lbl
@@ -864,6 +865,9 @@ class Sidebar(QFrame):
         self.ai_btn.setCheckable(False)
         self.ai_btn.clicked.connect(self.toggle_ai_panel.emit)
         scroll_layout.addWidget(self.ai_btn)
+        # Projects, Settings and AI live on the navigation rail now.
+        for _btn in (self.back_btn, self.settings_btn, self.ai_btn):
+            _btn.setVisible(False)
 
         scroll_layout.addSpacing(16)
 

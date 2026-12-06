@@ -92,7 +92,7 @@ class ChartCanvas(QWidget):
             self._annotation = ax.annotate(
                 text, xy=(event.xdata, event.ydata), xytext=(12, 12),
                 textcoords="offset points",
-                bbox=dict(boxstyle="round", fc="#ffffe0", ec="#999", alpha=0.95),
+                bbox=dict(boxstyle="round", fc=Colors.BG_PRIMARY, ec=Colors.BORDER_STRONG, alpha=0.95),
                 fontsize=9, zorder=100,
             )
         else:
