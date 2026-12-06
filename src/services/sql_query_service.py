@@ -159,8 +159,11 @@ class SQLQueryService:
             for table_name, df in self.registered_tables.items():
                 conn.register(table_name, df)
 
-            # Execute query
-            result_df = conn.execute(query).pl()
+            # Execute query. conn.sql(...).pl() works on DuckDB 0.9 through
+            # 2.x; DuckDB 2.0 removed .pl() from the object conn.execute()
+            # returns, which broke every SQL query on fresh installs.
+            relation = conn.sql(query)
+            result_df = relation.pl() if relation is not None else pl.DataFrame()
 
             conn.close()
 
