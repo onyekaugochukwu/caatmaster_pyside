@@ -375,20 +375,19 @@ class AuthService:
         password-recovery flow, so login here is about attributing saved
         work to a name (author=... on save_caat, etc.), not about keeping
         anyone out. Device-level auth is assumed to already be the real
-        security boundary. Persisted via QSettings so the choice survives
-        restarts; changing it only takes effect on the next launch."""
-        from PySide6.QtCore import QSettings
-        settings = QSettings()
-        return settings.value("auth/enabled", False, type=bool)
+        security boundary. Persisted via core.app_settings (QSettings in the
+        desktop app) so the choice survives restarts; changing it only takes
+        effect on the next launch."""
+        from core import app_settings
+        return app_settings.get("auth/enabled", False, type_=bool)
 
     def set_auth_enabled(self, enabled: bool):
         """Persist whether password-based login is required. The caller
         is responsible for telling the user this takes effect on next
         launch, not the current session, and (when turning it on) that
         there is no password-recovery flow."""
-        from PySide6.QtCore import QSettings
-        settings = QSettings()
-        settings.setValue("auth/enabled", enabled)
+        from core import app_settings
+        app_settings.set("auth/enabled", enabled)
 
     def login_as_system_user(self) -> User:
         """Auto-login as a local user named after this OS account, for

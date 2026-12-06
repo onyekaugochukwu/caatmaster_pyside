@@ -1117,16 +1117,14 @@ Never make up data or statistical values - calculate them from provided informat
 
     def get_max_tokens(self) -> int:
         """Max output tokens per AI response. Configurable in Settings >
-        AI/ML; persisted via QSettings so it survives restarts. Defaults
-        to 4000."""
-        from PySide6.QtCore import QSettings
-        settings = QSettings()
-        return settings.value("ai/max_tokens", 4000, type=int)
+        AI/ML; persisted via core.app_settings (QSettings in the desktop app)
+        so it survives restarts. Defaults to 4000."""
+        from core import app_settings
+        return app_settings.get("ai/max_tokens", 4000, type_=int)
 
     def set_max_tokens(self, value: int):
-        from PySide6.QtCore import QSettings
-        settings = QSettings()
-        settings.setValue("ai/max_tokens", int(value))
+        from core import app_settings
+        app_settings.set("ai/max_tokens", int(value))
 
     async def complete(self, prompt: str,
                        provider: str = None,
