@@ -264,7 +264,9 @@ class DataProcessor:
         elif operation_id == 'ml_anomaly_lof':
             return self._call_mapped_method(self.ml_anomaly_lof, df, params)
         elif operation_id == 'ml_outlier':
-            return self._call_mapped_method(self.ml_outlier_detection, df, params)
+            return self.ml_outlier_detection(df, params['column'],
+                                             params.get('output_col') or f"{params['column']}_outlier",
+                                             params.get('method', 'iqr'))
         elif operation_id == 'ml_cluster':
             return self._call_mapped_method(self.ml_cluster, df, params, metrics_sink=params.get('_metrics_sink'))
 
@@ -3081,8 +3083,8 @@ class DataProcessor:
         output_number = output_number or f"{column}_number"
 
         return df.with_columns(
-            pl.col(column).str.extract(r"^([a-zA-Z\s]*)", group=1).alias(output_text),
-            pl.col(column).str.extract(r"(\d+\.?\d*)$", group=1).alias(output_number)
+            pl.col(column).str.extract(r"^([a-zA-Z\s]*)", group_index=1).alias(output_text),
+            pl.col(column).str.extract(r"(\d+\.?\d*)$", group_index=1).alias(output_number)
         )
 
     def transpose_table(self, df: pl.DataFrame, columns_to_transpose: List[str], include_index: bool = True, index_column: str = "index") -> pl.DataFrame:
@@ -3623,10 +3625,10 @@ class DataProcessor:
 
     def trend_analysis(self, df: pl.DataFrame, date_column: str, value_column: str, period: str = "month", aggregations: List[str] = None, include_trendline: bool = False, trend_type: str = "linear") -> pl.DataFrame:
         """Create time-based trend analysis"""
-        period_map = {"day": "day", "week": "week", "month": "month", "quarter": "quarter", "year": "year"}
+        period_map = {"day": "1d", "week": "1w", "month": "1mo", "quarter": "1q", "year": "1y"}
 
-        # Group by period
-        grouper = getattr(pl.col(date_column).dt, period_map.get(period, "month"))
+        # Group by period start (keeps different years apart)
+        grouper = pl.col(date_column).dt.truncate(period_map.get(period, "1mo"))
 
         agg_map = {"sum": pl.sum, "mean": pl.mean, "count": pl.count, "min": pl.min, "max": pl.max}
         aggs = [agg_map.get(a, pl.sum)(value_column).alias(f"{value_column}_{a}") for a in (aggregations or ["sum", "mean"])]
